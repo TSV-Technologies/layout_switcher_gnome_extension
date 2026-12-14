@@ -37,9 +37,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION=$(node -p "require('./metadata.json').version")
+          VERSION=$(node -p "require('./metadata.json').version || ''")
           SHORT_SHA="${GITHUB_SHA:0:7}"
-          TAG="v${VERSION}-${SHORT_SHA}"
+          if [ -n "$VERSION" ]; then
+            TAG="v${VERSION}-${SHORT_SHA}"
+          else
+            TAG="build-${SHORT_SHA}"
+          fi
+
           ZIP_FILE=$(ls -t *.shell-extension.zip | head -n 1)
           test -n "$ZIP_FILE"
           gh release create "$TAG" "$ZIP_FILE" \
