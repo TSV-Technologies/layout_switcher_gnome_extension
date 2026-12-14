@@ -1,3 +1,5 @@
+SHELL := /bin/bash
+
 UUID = layout-switcher@tsv-tech
 BUNDLE = $(UUID).shell-extension.zip
 
