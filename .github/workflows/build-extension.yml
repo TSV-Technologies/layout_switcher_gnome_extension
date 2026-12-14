@@ -1,0 +1,37 @@
+name: Build EGO Package
+
+on:
+  push:
+    branches:
+      - prod
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install GNOME Extensions CLI and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-shell-common make zip gettext
+
+      - name: Pack extension
+        run: make pack
+
+      - name: Publish GitHub Release with zip archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./metadata.json').version")
+          TAG="v${VERSION}-${GITHUB.SHA::7}"
+          ZIP_FILE=$(ls -t *.zip | head -n 1)
+
+          gh release create "$TAG" "$ZIP_FILE" \
+            --target prod \
+            --title "Release ${TAG}" \
+            --notes "Automated GNOME Shell extension package built from prod (${GITHUB.SHA})."
