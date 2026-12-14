@@ -15,23 +15,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install GNOME Extensions CLI and build tools
+      - name: Compile schemas if present
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gnome-shell-common make zip gettext
+          if [ -d "schemas" ] && compgen -G "schemas/*.gschema.xml" > /dev/null; then
+            sudo apt-get update && sudo apt-get install -y libglib2.0-bin
+            glib-compile-schemas schemas
+          fi
 
-      - name: Pack extension
-        run: make pack
+      - name: Pack extension zip
+        run: |
+          UUID=$(node -p "require('./metadata.json').uuid")
+          ZIP_NAME="${UUID}.shell-extension.zip"
+          zip -r "$ZIP_NAME" \
+            extension.js \
+            layoutSwitcherService.js \
+            metadata.json \
+            $( [ -d "schemas" ] && echo "schemas" )
+          unzip -l "$ZIP_NAME"
 
       - name: Publish GitHub Release with zip archive
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION=$(node -p "require('./metadata.json').version")
-          TAG="v${VERSION}-${GITHUB.SHA::7}"
-          ZIP_FILE=$(ls -t *.zip | head -n 1)
-
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          TAG="v${VERSION}-${SHORT_SHA}"
+          ZIP_FILE=$(ls -t *.shell-extension.zip | head -n 1)
+          test -n "$ZIP_FILE"
           gh release create "$TAG" "$ZIP_FILE" \
             --target prod \
             --title "Release ${TAG}" \
-            --notes "Automated GNOME Shell extension package built from prod (${GITHUB.SHA})."
+            --notes "Automated GNOME Shell extension package built from prod (${GITHUB_SHA})."
