@@ -1,5 +1,7 @@
 # Layout Switcher
 
+[English](README.md) | **Русский**
+
 Расширение GNOME Shell, которое предоставляет небольшой D-Bus API для переключения
 раскладок клавиатуры (источников ввода) из скриптов, пользовательских сочетаний
 клавиш или других приложений.
@@ -19,9 +21,18 @@ GNOME не предоставляет поддерживаемого спосо�
 
 - GNOME Shell 50 или 51
 
+## Установка из GNOME Extensions
+
+Расширение доступно на официальном сайте GNOME Extensions:
+
+**[extensions.gnome.org/extension/12025/layout-switcher](https://extensions.gnome.org/extension/12025/layout-switcher/)**
+
+Откройте страницу, включите переключатель и подтвердите установку. Также его можно
+установить через приложение **Extension Manager**, найдя по запросу «Layout Switcher».
+
 ## Быстрая установка
 
-Выполните следующую команду в терминале, чтобы скачать и установить последний релиз:
+Либо выполните следующую команду в терминале, чтобы скачать и установить последний релиз:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TSV-Technologies/layout_switcher_gnome_extension/main/install.sh | bash
@@ -201,6 +212,52 @@ fi
 | Английская раскладка   | `busctl --user call org.gnome.Shell.Extensions.LayoutSwitcher /org/gnome/Shell/Extensions/LayoutSwitcher org.gnome.Shell.Extensions.LayoutSwitcher SetLayout s us` | <kbd>Super</kbd>+<kbd>1</kbd> |
 | Украинская раскладка   | `busctl --user call org.gnome.Shell.Extensions.LayoutSwitcher /org/gnome/Shell/Extensions/LayoutSwitcher org.gnome.Shell.Extensions.LayoutSwitcher SetLayout s ua` | <kbd>Super</kbd>+<kbd>2</kbd> |
 
+### Автоматическая настройка горячих клавиш: `setup_layout_hotkeys.sh`
+
+В репозитории есть скрипт, который настраивает отдельные горячие клавиши для двух раскладок:
+
+| Клавиши                       | Раскладка |
+|-------------------------------|-----------|
+| Левый <kbd>Super</kbd> + <kbd>Shift</kbd>  | `us`      |
+| Правый <kbd>Super</kbd> + <kbd>Shift</kbd> | `ru`      |
+
+GNOME не умеет назначать сочетание отдельно на левую или правую клавишу-модификатор, поэтому
+скрипт переназначает их с помощью [keyd](https://github.com/rvaiya/keyd):
+
+1. Проверяет, что расширение отвечает по D-Bus.
+2. Устанавливает `keyd` через `apt`, если его нет.
+3. Записывает `/etc/keyd/default.conf`, который превращает левый <kbd>Super</kbd>+<kbd>Shift</kbd> в
+   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd>, а правый <kbd>Super</kbd>+<kbd>Shift</kbd>
+   в <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. Перед этим создаётся резервная копия существующего конфига.
+4. Включает и перезапускает службу `keyd`.
+5. Добавляет два пользовательских сочетания клавиш GNOME, которые вызывают `SetLayout` с `us` и `ru`.
+   Остальные ваши пользовательские сочетания сохраняются.
+
+Скрипт можно безопасно запускать повторно: он меняет только то, что отличается от ожидаемого состояния.
+
+Запуск прямо из репозитория:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TSV-Technologies/layout_switcher_gnome_extension/main/setup_layout_hotkeys.sh | bash
+```
+
+Или скачайте его, просмотрите и запустите:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/TSV-Technologies/layout_switcher_gnome_extension/main/setup_layout_hotkeys.sh
+less setup_layout_hotkeys.sh
+bash setup_layout_hotkeys.sh
+```
+
+> **Требования и примечания:**
+> - Запускайте от обычного пользователя, **не** через `sudo`. Скрипт сам запросит пароль, когда понадобятся права root.
+> - Для установки `keyd` используется `apt`, поэтому автоматическая установка работает в Debian, Ubuntu и их производных.
+>   В других дистрибутивах сначала установите `keyd` вручную.
+> - Раскладки `us` и `ru` должны быть добавлены в **Settings → Keyboard → Input Sources**.
+> - Скрипт **заменяет** `/etc/keyd/default.conf`. Если вы уже используете keyd, проверьте резервную копию
+>   (`/etc/keyd/default.conf.bak.*`) и перенесите свои правила обратно.
+> - Чтобы использовать другие раскладки, измените `CMD_US` и `CMD_RU` в начале скрипта.
+
 ### Python
 
 ```python
@@ -248,6 +305,13 @@ layout-switcher@tsv-tech/
 ├── extension.js              # Entry point: enable() / disable()
 ├── layoutSwitcherService.js  # D-Bus service and input source logic
 └── metadata.json
+```
+
+Вспомогательные скрипты в репозитории:
+
+```
+install.sh                    # Installs the latest release from GitHub
+setup_layout_hotkeys.sh       # Sets up Left/Right Super+Shift hotkeys via keyd
 ```
 
 ## Примечание о безопасности

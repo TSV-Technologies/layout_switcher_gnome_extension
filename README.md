@@ -1,5 +1,7 @@
 # Layout Switcher
 
+**English** | [Русский](README.ru.md)
+
 A GNOME Shell extension that exposes a small D-Bus API for switching keyboard
 layouts (input sources) from scripts, custom keyboard shortcuts, or other
 applications.
@@ -19,9 +21,18 @@ instead of cycling through them.
 
 - GNOME Shell 50 or 51
 
+## Install from GNOME Extensions
+
+The extension is available on the official GNOME Extensions website:
+
+**[extensions.gnome.org/extension/12025/layout-switcher](https://extensions.gnome.org/extension/12025/layout-switcher/)**
+
+Open the page, turn the switch on, and confirm the installation. You can also install it
+from the **Extension Manager** app by searching for "Layout Switcher".
+
 ## Quick Installation
 
-Run the following command in your terminal to download and install the latest release:
+Alternatively, run the following command in your terminal to download and install the latest release:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TSV-Technologies/layout_switcher_gnome_extension/main/install.sh | bash
@@ -201,6 +212,52 @@ Bind a key combination to a specific layout in
 | English layout   | `busctl --user call org.gnome.Shell.Extensions.LayoutSwitcher /org/gnome/Shell/Extensions/LayoutSwitcher org.gnome.Shell.Extensions.LayoutSwitcher SetLayout s us` | <kbd>Super</kbd>+<kbd>1</kbd> |
 | Ukrainian layout | `busctl --user call org.gnome.Shell.Extensions.LayoutSwitcher /org/gnome/Shell/Extensions/LayoutSwitcher org.gnome.Shell.Extensions.LayoutSwitcher SetLayout s ua` | <kbd>Super</kbd>+<kbd>2</kbd> |
 
+### Automatic hotkey setup: `setup_layout_hotkeys.sh`
+
+The repository includes a script that sets up dedicated hotkeys for two layouts:
+
+| Keys                          | Layout |
+|-------------------------------|--------|
+| Left <kbd>Super</kbd> + <kbd>Shift</kbd>  | `us`   |
+| Right <kbd>Super</kbd> + <kbd>Shift</kbd> | `ru`   |
+
+GNOME cannot bind a shortcut to the left or right modifier keys separately, so the script
+uses [keyd](https://github.com/rvaiya/keyd) to remap them:
+
+1. Checks that the extension responds over D-Bus.
+2. Installs `keyd` via `apt` if it is missing.
+3. Writes `/etc/keyd/default.conf`, which maps Left <kbd>Super</kbd>+<kbd>Shift</kbd> to
+   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd> and Right <kbd>Super</kbd>+<kbd>Shift</kbd>
+   to <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. An existing config is backed up first.
+4. Enables and restarts the `keyd` service.
+5. Adds two GNOME custom shortcuts that call `SetLayout` with `us` and `ru`.
+   Your other custom shortcuts are kept.
+
+The script can be run again safely: it only changes what differs from the expected state.
+
+Run it directly from the repository:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TSV-Technologies/layout_switcher_gnome_extension/main/setup_layout_hotkeys.sh | bash
+```
+
+Or download it, review it, and run it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/TSV-Technologies/layout_switcher_gnome_extension/main/setup_layout_hotkeys.sh
+less setup_layout_hotkeys.sh
+bash setup_layout_hotkeys.sh
+```
+
+> **Requirements and notes:**
+> - Run it as a regular user, **not** with `sudo`. The script asks for your password when it needs root access.
+> - `apt` is used to install `keyd`, so automatic installation works on Debian, Ubuntu and their derivatives.
+>   On other distributions, install `keyd` manually first.
+> - The `us` and `ru` layouts must be added in **Settings → Keyboard → Input Sources**.
+> - The script **replaces** `/etc/keyd/default.conf`. If you already use keyd, check the backup
+>   (`/etc/keyd/default.conf.bak.*`) and merge your rules back.
+> - To use other layouts, edit `CMD_US` and `CMD_RU` at the top of the script.
+
 ### Python
 
 ```python
@@ -247,6 +304,13 @@ layout-switcher@tsv-tech/
 ├── extension.js              # Entry point: enable() / disable()
 ├── layoutSwitcherService.js  # D-Bus service and input source logic
 └── metadata.json
+```
+
+Repository helper scripts:
+
+```
+install.sh                    # Installs the latest release from GitHub
+setup_layout_hotkeys.sh       # Sets up Left/Right Super+Shift hotkeys via keyd
 ```
 
 ## Security note

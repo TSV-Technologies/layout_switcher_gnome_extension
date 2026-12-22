@@ -1,20 +1,54 @@
 #!/usr/bin/env bash
-set -u
+#
+# setup_layout_hotkeys.sh
+#
+# Sets up dedicated hotkeys for the Layout Switcher GNOME Shell extension:
+#   Left  Super + Shift -> US (English)
+#   Right Super + Shift -> RU (Russian)
+#
+# GNOME cannot bind a shortcut to the left or right modifier key separately,
+# so keyd remaps each combination to a unique key chord, and GNOME custom
+# shortcuts bind those chords to Layout Switcher D-Bus calls:
+#
+#   Left  Super+Shift --keyd--> Ctrl+Alt+Shift+F11 --GNOME--> SetLayout "us"
+#   Right Super+Shift --keyd--> Ctrl+Alt+Shift+F12 --GNOME--> SetLayout "ru"
+#
+# The script is idempotent: running it again only changes what differs
+# from the expected state.
+
+set -uo pipefail
 
 # --- Settings ---
-CMD_RU='gdbus call --session --dest org.gnome.Shell.Extensions.LayoutSwitcher --object-path /org/gnome/Shell/Extensions/LayoutSwitcher --method org.gnome.Shell.Extensions.LayoutSwitcher.SetLayout "ru"'
-CMD_US='gdbus call --session --dest org.gnome.Shell.Extensions.LayoutSwitcher --object-path /org/gnome/Shell/Extensions/LayoutSwitcher --method org.gnome.Shell.Extensions.LayoutSwitcher.SetLayout "us"'
 
-BINDING_RU='<Primary><Alt><Shift>F11'
-BINDING_US='<Primary><Alt><Shift>F12'
+# Layout Switcher D-Bus endpoint
+BUS_NAME='org.gnome.Shell.Extensions.LayoutSwitcher'
+OBJECT_PATH='/org/gnome/Shell/Extensions/LayoutSwitcher'
 
-NAME_RU='Layout Switcher: RU (Left Super+Shift)'
-NAME_US='Layout Switcher: US (Right Super+Shift)'
+GDBUS_BASE="gdbus call --session --dest ${BUS_NAME} --object-path ${OBJECT_PATH} --method ${BUS_NAME}"
 
-SLOT_RU='/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/layout-switcher-ru/'
+# Commands stored in GNOME custom shortcuts
+CMD_US="${GDBUS_BASE}.SetLayout \"us\""
+CMD_RU="${GDBUS_BASE}.SetLayout \"ru\""
+
+# Key chords produced by keyd (see EXPECTED_KEYD_CONF below)
+BINDING_US='<Primary><Alt><Shift>F11'   # Left  Super + Shift
+BINDING_RU='<Primary><Alt><Shift>F12'   # Right Super + Shift
+
+# Names shown in Settings -> Keyboard -> Custom Shortcuts
+NAME_US='Layout Switcher: US (Left Super+Shift)'
+NAME_RU='Layout Switcher: RU (Right Super+Shift)'
+
+# dconf paths of our custom shortcut slots. The paths are kept the same as in
+# earlier versions of this script, so re-running it updates existing slots
+# instead of creating duplicates with conflicting bindings.
 SLOT_US='/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/layout-switcher-us/'
+SLOT_RU='/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/layout-switcher-ru/'
 
 KEYD_CONF='/etc/keyd/default.conf'
+
+# Each Super key and each Shift key becomes a layer that still acts as a normal
+# modifier (":M" = Meta, ":S" = Shift). Pressing the other key of the pair
+# inside that layer emits the chord, so the order of pressing does not matter.
 EXPECTED_KEYD_CONF='[ids]
 *
 
@@ -24,55 +58,64 @@ rightmeta = layer(rmeta)
 leftshift = layer(lshift)
 rightshift = layer(rshift)
 
-# Left Super + Shift -> Ctrl + Alt + Shift + F11
+# Left Super + Shift -> Ctrl + Alt + Shift + F11 (US)
 [lmeta:M]
 leftshift = C-A-S-f11
 
 [lshift:S]
 leftmeta = C-A-S-f11
 
-# Right Super + Shift -> Ctrl + Alt + Shift + F12
+# Right Super + Shift -> Ctrl + Alt + Shift + F12 (RU)
 [rmeta:M]
 rightshift = C-A-S-f12
 
 [rshift:S]
 rightmeta = C-A-S-f12'
 
-# --- Output helper functions ---
+# --- Output helpers ---
 info()  { printf '\033[1;34m[INFO]\033[0m %s\n' "$1"; }
 ok()    { printf '\033[1;32m[OK]\033[0m   %s\n' "$1"; }
 warn()  { printf '\033[1;33m[WARN]\033[0m %s\n' "$1"; }
 err()   { printf '\033[1;31m[ERROR]\033[0m %s\n' "$1" >&2; }
 
-# --- Ensure script is not run as root ---
+# gsettings must run as the desktop user: under sudo it would write to root's
+# dconf database instead of the user's GNOME session.
 if [[ "${EUID}" -eq 0 ]]; then
     err "Run this script as a regular user, not with sudo (otherwise gsettings will not see your GNOME session)."
     exit 1
 fi
 
-echo "=== Configuring and verifying layout switching (Super+Shift -> keyd -> LayoutSwitcher) ==="
+echo "=== Configuring layout switching (Super+Shift -> keyd -> LayoutSwitcher) ==="
 echo
 
-# 1. Verify gdbus commands
+# --- 1. Check that the extension is reachable over D-Bus ---
+# ListLayouts is read-only, so the check does not change the current layout.
 info "Step 1/5: Checking LayoutSwitcher availability over D-Bus..."
 if ! command -v gdbus >/dev/null 2>&1; then
     err "The gdbus utility was not found. Install the libglib2.0-bin package."
     exit 1
 fi
 
-if eval "${CMD_RU}" >/dev/null 2>&1 && eval "${CMD_US}" >/dev/null 2>&1; then
-    ok "Both gdbus commands (ru and us) executed without errors."
+if LAYOUTS="$(eval "${GDBUS_BASE}.ListLayouts" 2>/dev/null)"; then
+    ok "LayoutSwitcher responds over D-Bus. Configured layouts: ${LAYOUTS}"
+
+    # gdbus prints the list as (['us', 'ru'],), so look for the quoted ID
+    for layout in us ru; do
+        if [[ "${LAYOUTS}" != *"'${layout}'"* ]]; then
+            warn "Layout '${layout}' is not configured. Add it in Settings -> Keyboard -> Input Sources."
+        fi
+    done
 else
-    err "Failed to call LayoutSwitcher over gdbus. Make sure the extension is enabled (gnome-extensions list --enabled)."
+    err "Failed to call LayoutSwitcher over D-Bus. Make sure the extension is enabled (gnome-extensions list --enabled)."
     warn "The script will continue configuring keyd and shortcuts."
 fi
 
-# 2. Check and install keyd
+# --- 2. Install keyd if needed ---
+# Debian/Ubuntu ship the binary as keyd.rvaiya, upstream builds as keyd.
 info "Step 2/5: Checking keyd installation..."
-if command -v keyd.rvaiya >/dev/null 2>&1 || command -v keyd >/dev/null 2>&1; then
-    KEYD_BIN="$(command -v keyd.rvaiya || command -v keyd)"
+if KEYD_BIN="$(command -v keyd.rvaiya || command -v keyd)"; then
     ok "keyd is already installed (${KEYD_BIN})."
-else
+elif command -v apt >/dev/null 2>&1; then
     warn "keyd not found. Installing via apt..."
     if sudo apt update && sudo apt install -y keyd; then
         ok "keyd installed successfully."
@@ -80,9 +123,13 @@ else
         err "Failed to install the keyd package."
         exit 1
     fi
+else
+    err "keyd not found and apt is not available. Install keyd manually: https://github.com/rvaiya/keyd"
+    exit 1
 fi
 
-# 3. Check and update /etc/keyd/default.conf
+# --- 3. Write the keyd configuration ---
+# An existing config that differs is backed up before being replaced.
 info "Step 3/5: Checking configuration ${KEYD_CONF}..."
 NEED_KEYD_RESTART=0
 
@@ -112,7 +159,8 @@ else
     fi
 fi
 
-# 4. Check and start keyd service
+# --- 4. Enable and (re)start the keyd service ---
+# keyd only reads its config on start, so restart it after the config changes.
 info "Step 4/5: Checking keyd service..."
 if ! systemctl is-enabled --quiet keyd 2>/dev/null; then
     info "Enabling keyd service on boot..."
@@ -121,6 +169,7 @@ fi
 
 if [[ "${NEED_KEYD_RESTART}" -eq 1 ]] || ! systemctl is-active --quiet keyd; then
     info "Restarting keyd service..."
+    # Clear a previous failed state so systemd does not refuse the restart
     sudo systemctl reset-failed keyd 2>/dev/null || true
     if sudo systemctl restart keyd; then
         sleep 0.5
@@ -140,7 +189,7 @@ else
     ok "The keyd service is already active and running with the up-to-date config."
 fi
 
-# 5. Check and configure GNOME custom shortcuts via gsettings
+# --- 5. Configure GNOME custom shortcuts ---
 info "Step 5/5: Checking GNOME custom keyboard shortcuts..."
 if ! command -v gsettings >/dev/null 2>&1; then
     err "The gsettings utility was not found."
@@ -150,24 +199,20 @@ fi
 SCHEMA_LIST="org.gnome.settings-daemon.plugins.media-keys"
 SCHEMA_KEY="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
 
-# Register our slots in the global custom-keybindings list (preserving existing ones)
+# GNOME only uses slots listed in custom-keybindings. Append ours to that list
+# without touching the user's other shortcuts. Python parses the list because
+# it is a GVariant string such as ['/a/', '/b/'] or "@as []" when empty.
 if command -v python3 >/dev/null 2>&1; then
     CURRENT_LIST="$(gsettings get "${SCHEMA_LIST}" custom-keybindings)"
-    NEW_LIST="$(python3 - "${CURRENT_LIST}" "${SLOT_RU}" "${SLOT_US}" <<'PY'
+    NEW_LIST="$(python3 - "${CURRENT_LIST}" "${SLOT_US}" "${SLOT_RU}" <<'PY'
 import ast, sys
-raw, slot_ru, slot_us = sys.argv[1], sys.argv[2], sys.argv[3]
+raw, *slots = sys.argv[1:]
 raw = raw.strip()
-if raw.startswith("@as "):
-    items = []
-else:
-    items = list(ast.literal_eval(raw))
-changed = False
-for s in (slot_ru, slot_us):
-    if s not in items:
-        items.append(s)
-        changed = True
-if changed:
-    print(items)
+items = [] if raw.startswith("@as ") else list(ast.literal_eval(raw))
+missing = [s for s in slots if s not in items]
+# Print the new list only if something was added; empty output means "no change"
+if missing:
+    print(items + missing)
 PY
 )"
     if [[ -n "${NEW_LIST}" ]]; then
@@ -185,7 +230,8 @@ else
     exit 1
 fi
 
-# Helper function to check and update a single slot
+# Bring one shortcut slot to the expected name, command and binding.
+# Only keys that differ are written, so the output shows what actually changed.
 configure_slot() {
     local slot="$1"
     local expected_name="$2"
@@ -193,6 +239,7 @@ configure_slot() {
     local expected_binding="$4"
     local changed=0
 
+    # gsettings get wraps strings in single quotes; strip them for comparison
     local cur_name cur_cmd cur_binding
     cur_name="$(gsettings get "${SCHEMA_KEY}:${slot}" name 2>/dev/null | sed "s/^'//;s/'$//")"
     cur_cmd="$(gsettings get "${SCHEMA_KEY}:${slot}" command 2>/dev/null | sed "s/^'//;s/'$//")"
@@ -215,10 +262,10 @@ configure_slot() {
     fi
 }
 
-configure_slot "${SLOT_RU}" "${NAME_RU}" "${CMD_RU}" "${BINDING_RU}" || exit 1
 configure_slot "${SLOT_US}" "${NAME_US}" "${CMD_US}" "${BINDING_US}" || exit 1
+configure_slot "${SLOT_RU}" "${NAME_RU}" "${CMD_RU}" "${BINDING_RU}" || exit 1
 
 echo
 ok "Done! All checks and configurations completed successfully."
-echo "   • Left   Super + Shift -> RU (${BINDING_RU})"
-echo "   • Right  Super + Shift -> US (${BINDING_US})"
+echo "   • Left   Super + Shift -> US (${BINDING_US})"
+echo "   • Right  Super + Shift -> RU (${BINDING_RU})"
