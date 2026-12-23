@@ -214,25 +214,26 @@ Bind a key combination to a specific layout in
 
 ### Automatic hotkey setup: `setup_layout_hotkeys.sh`
 
-The repository includes a script that sets up dedicated hotkeys for two layouts:
+The repository includes a script that sets up dedicated layout hotkeys. Default hotkeys:
 
-| Keys                          | Layout |
-|-------------------------------|--------|
+| Keys                                          | Layout |
+|-----------------------------------------------|--------|
 | Any <kbd>Super</kbd> + Left <kbd>Shift</kbd>  | `us`   |
 | Any <kbd>Super</kbd> + Right <kbd>Shift</kbd> | `ru`   |
 
 Either <kbd>Super</kbd> key works, so the hotkeys also work on laptops with only one <kbd>Super</kbd> key.
+You can change the keys and layouts, and add up to 6 hotkeys: see [Customizing hotkeys](#customizing-hotkeys).
 
 GNOME cannot tell the left <kbd>Shift</kbd> from the right one in a shortcut, so the script
 uses [keyd](https://github.com/rvaiya/keyd) to remap the combinations:
 
-1. Checks that the extension responds over D-Bus.
-2. Installs `keyd` via `apt` if it is missing.
-3. Writes `/etc/keyd/default.conf`, which maps <kbd>Super</kbd>+Left <kbd>Shift</kbd> to
-   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd> and <kbd>Super</kbd>+Right <kbd>Shift</kbd>
-   to <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd> when the keys are released. An existing config is backed up first.
-4. Enables and restarts the `keyd` service.
-5. Adds two GNOME custom shortcuts that call `SetLayout` with `us` and `ru`.
+1. Checks the hotkey list for errors and conflicts. If it finds any, it stops **before changing anything**.
+2. Checks that the extension responds over D-Bus and that the layouts are configured.
+3. Installs `keyd` via `apt` if it is missing.
+4. Writes `/etc/keyd/default.conf`, which turns each hotkey into its own key chord
+   (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd>, <kbd>F12</kbd>, …). An existing config is backed up first.
+5. Enables and restarts the `keyd` service.
+6. Adds a GNOME custom shortcut for each hotkey that calls `SetLayout`.
    Your other custom shortcuts are kept.
 
 The script can be run again safely: it only changes what differs from the expected state.
@@ -255,12 +256,140 @@ bash setup_layout_hotkeys.sh
 > - Run it as a regular user, **not** with `sudo`. The script asks for your password when it needs root access.
 > - `apt` is used to install `keyd`, so automatic installation works on Debian, Ubuntu and their derivatives.
 >   On other distributions, install `keyd` manually first.
-> - The `us` and `ru` layouts must be added in **Settings → Keyboard → Input Sources**.
+> - The layouts used in the hotkeys must be added in **Settings → Keyboard → Input Sources**.
 > - The script **replaces** `/etc/keyd/default.conf`. If you already use keyd, check the backup
 >   (`/etc/keyd/default.conf.bak.*`) and merge your rules back.
-> - To use other layouts, edit `CMD_US` and `CMD_RU` at the top of the script.
 > - The layout switches when you **release** the keys, and only if no other key was pressed.
 >   GNOME shortcuts such as <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> (move a window to another monitor) keep working.
+
+### Customizing hotkeys
+
+#### 1. Download the script
+
+To change the hotkeys, download the script instead of running it directly from the repository:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/TSV-Technologies/layout_switcher_gnome_extension/main/setup_layout_hotkeys.sh
+```
+
+#### 2. Find the IDs of your layouts
+
+```bash
+gdbus call --session \
+  --dest org.gnome.Shell.Extensions.LayoutSwitcher \
+  --object-path /org/gnome/Shell/Extensions/LayoutSwitcher \
+  --method org.gnome.Shell.Extensions.LayoutSwitcher.ListLayouts
+```
+
+```
+(['us', 'ru', 'ua'],)
+```
+
+Use these values exactly as shown: `us`, `ru`, `ua`.
+
+#### 3. Edit the hotkey list
+
+Open the script in any text editor and find the `HOTKEYS` list near the top:
+
+```bash
+HOTKEYS=(
+    "super+leftshift   us"
+    "super+rightshift  ru"
+)
+```
+
+Each line is one hotkey, written as `"<key>+<key>  <layout>"`:
+
+- **two keys** joined with `+`, without spaces;
+- **one or more spaces**;
+- **the layout ID** from step 2.
+
+Available key names (case does not matter):
+
+| Key   | Either key (left or right) | Left key only | Right key only |
+|-------|----------------------------|---------------|----------------|
+| Super | `super`                    | `leftsuper`   | `rightsuper`   |
+| Shift | `shift`                    | `leftshift`   | `rightshift`   |
+| Ctrl  | `ctrl`                     | `leftctrl`    | `rightctrl`    |
+| Alt   | `alt`                      | `leftalt`     | `rightalt`     |
+
+Use `super`, `shift`, `ctrl` or `alt` when it does not matter which side is pressed.
+Use the `left…` and `right…` names when it does.
+
+#### 4. Run the script
+
+```bash
+bash setup_layout_hotkeys.sh
+```
+
+The new hotkeys work right away. Hotkeys you removed from the list are also removed from GNOME.
+
+#### Examples
+
+Any <kbd>Ctrl</kbd> + left or right <kbd>Shift</kbd>, for keyboards where <kbd>Super</kbd> is inconvenient:
+
+```bash
+HOTKEYS=(
+    "ctrl+leftshift   us"
+    "ctrl+rightshift  ru"
+)
+```
+
+Three layouts:
+
+```bash
+HOTKEYS=(
+    "super+leftshift   us"
+    "super+rightshift  ru"
+    "super+rightalt    ua"
+)
+```
+
+Any <kbd>Alt</kbd> + any <kbd>Shift</kbd> switches to English, and Right <kbd>Ctrl</kbd> + Right <kbd>Shift</kbd> to German:
+
+```bash
+HOTKEYS=(
+    "alt+shift              us"
+    "rightctrl+rightshift   de"
+)
+```
+
+#### Rules and conflict checks
+
+The script checks the list before changing anything. If a rule is broken, it prints what is wrong
+and stops. Your system stays as it was.
+
+| Rule | Example of an error |
+|------|---------------------|
+| 1 to 6 hotkeys | 7 lines in `HOTKEYS` |
+| Exactly two keys per hotkey | `"super+alt+shift us"` |
+| Only names from the table above | `"super+capslock us"` |
+| The two keys must be different | `"shift+leftshift us"`: both can mean Left <kbd>Shift</kbd> |
+| Two hotkeys must not share a key combination | `"super+shift us"` and `"super+leftshift ru"`: <kbd>Super</kbd>+Left <kbd>Shift</kbd> matches both |
+| The internal chord must not be used by another GNOME shortcut | Another shortcut already uses <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd> |
+
+Example of the output when there is a conflict:
+
+```
+  - Hotkey #2 ("super+leftshift ru"): conflicts with hotkey #1: both react to Left Super + Left Shift, Right Super + Left Shift.
+[ERROR] The hotkey configuration has errors (see above). Fix the HOTKEYS list at the top of the script and run it again.
+```
+
+The script only **warns**, without stopping, when:
+
+- a layout from the list is not added in **Settings → Keyboard → Input Sources**;
+- GNOME has XKB layout switching options (`grp:…`) that may react to the same keys.
+  Remove them in **GNOME Tweaks → Keyboard → Additional Layout Options**.
+
+#### Removing the hotkeys
+
+1. Delete the "Layout Switcher: …" entries in **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**.
+2. Restore your previous keyd config or remove ours, then restart keyd:
+
+   ```bash
+   sudo rm /etc/keyd/default.conf
+   sudo systemctl restart keyd
+   ```
 
 ### Python
 
