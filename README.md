@@ -218,17 +218,19 @@ The repository includes a script that sets up dedicated hotkeys for two layouts:
 
 | Keys                          | Layout |
 |-------------------------------|--------|
-| Left <kbd>Super</kbd> + <kbd>Shift</kbd>  | `us`   |
-| Right <kbd>Super</kbd> + <kbd>Shift</kbd> | `ru`   |
+| Any <kbd>Super</kbd> + Left <kbd>Shift</kbd>  | `us`   |
+| Any <kbd>Super</kbd> + Right <kbd>Shift</kbd> | `ru`   |
 
-GNOME cannot bind a shortcut to the left or right modifier keys separately, so the script
-uses [keyd](https://github.com/rvaiya/keyd) to remap them:
+Either <kbd>Super</kbd> key works, so the hotkeys also work on laptops with only one <kbd>Super</kbd> key.
+
+GNOME cannot tell the left <kbd>Shift</kbd> from the right one in a shortcut, so the script
+uses [keyd](https://github.com/rvaiya/keyd) to remap the combinations:
 
 1. Checks that the extension responds over D-Bus.
 2. Installs `keyd` via `apt` if it is missing.
-3. Writes `/etc/keyd/default.conf`, which maps Left <kbd>Super</kbd>+<kbd>Shift</kbd> to
-   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd> and Right <kbd>Super</kbd>+<kbd>Shift</kbd>
-   to <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. An existing config is backed up first.
+3. Writes `/etc/keyd/default.conf`, which maps <kbd>Super</kbd>+Left <kbd>Shift</kbd> to
+   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd> and <kbd>Super</kbd>+Right <kbd>Shift</kbd>
+   to <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd> when the keys are released. An existing config is backed up first.
 4. Enables and restarts the `keyd` service.
 5. Adds two GNOME custom shortcuts that call `SetLayout` with `us` and `ru`.
    Your other custom shortcuts are kept.
@@ -257,6 +259,8 @@ bash setup_layout_hotkeys.sh
 > - The script **replaces** `/etc/keyd/default.conf`. If you already use keyd, check the backup
 >   (`/etc/keyd/default.conf.bak.*`) and merge your rules back.
 > - To use other layouts, edit `CMD_US` and `CMD_RU` at the top of the script.
+> - The layout switches when you **release** the keys, and only if no other key was pressed.
+>   GNOME shortcuts such as <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> (move a window to another monitor) keep working.
 
 ### Python
 
@@ -310,7 +314,7 @@ Repository helper scripts:
 
 ```
 install.sh                    # Installs the latest release from GitHub
-setup_layout_hotkeys.sh       # Sets up Left/Right Super+Shift hotkeys via keyd
+setup_layout_hotkeys.sh       # Sets up Super+Left/Right Shift hotkeys via keyd
 ```
 
 ## Security note

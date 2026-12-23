@@ -3,15 +3,19 @@
 # setup_layout_hotkeys.sh
 #
 # Sets up dedicated hotkeys for the Layout Switcher GNOME Shell extension:
-#   Left  Super + Shift -> US (English)
-#   Right Super + Shift -> RU (Russian)
+#   Super + Left  Shift -> US (English)
+#   Super + Right Shift -> RU (Russian)
 #
-# GNOME cannot bind a shortcut to the left or right modifier key separately,
-# so keyd remaps each combination to a unique key chord, and GNOME custom
-# shortcuts bind those chords to Layout Switcher D-Bus calls:
+# Either Super key works, so the hotkeys also work on laptops that have only
+# one Super key. The layout switches when the keys are released, so other
+# Super+Shift shortcuts (e.g. Super+Shift+Left) keep working.
 #
-#   Left  Super+Shift --keyd--> Ctrl+Alt+Shift+F11 --GNOME--> SetLayout "us"
-#   Right Super+Shift --keyd--> Ctrl+Alt+Shift+F12 --GNOME--> SetLayout "ru"
+# GNOME cannot tell the left Shift from the right one in a shortcut, so keyd
+# remaps each combination to a unique key chord, and GNOME custom shortcuts
+# bind those chords to Layout Switcher D-Bus calls:
+#
+#   Super+Left  Shift --keyd--> Ctrl+Alt+Shift+F11 --GNOME--> SetLayout "us"
+#   Super+Right Shift --keyd--> Ctrl+Alt+Shift+F12 --GNOME--> SetLayout "ru"
 #
 # The script is idempotent: running it again only changes what differs
 # from the expected state.
@@ -31,12 +35,12 @@ CMD_US="${GDBUS_BASE}.SetLayout \"us\""
 CMD_RU="${GDBUS_BASE}.SetLayout \"ru\""
 
 # Key chords produced by keyd (see EXPECTED_KEYD_CONF below)
-BINDING_US='<Primary><Alt><Shift>F11'   # Left  Super + Shift
-BINDING_RU='<Primary><Alt><Shift>F12'   # Right Super + Shift
+BINDING_US='<Primary><Alt><Shift>F11'   # Super + Left  Shift
+BINDING_RU='<Primary><Alt><Shift>F12'   # Super + Right Shift
 
 # Names shown in Settings -> Keyboard -> Custom Shortcuts
-NAME_US='Layout Switcher: US (Left Super+Shift)'
-NAME_RU='Layout Switcher: RU (Right Super+Shift)'
+NAME_US='Layout Switcher: US (Super+Left Shift)'
+NAME_RU='Layout Switcher: RU (Super+Right Shift)'
 
 # dconf paths of our custom shortcut slots. The paths are kept the same as in
 # earlier versions of this script, so re-running it updates existing slots
@@ -46,31 +50,41 @@ SLOT_RU='/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/layout
 
 KEYD_CONF='/etc/keyd/default.conf'
 
-# Each Super key and each Shift key becomes a layer that still acts as a normal
-# modifier (":M" = Meta, ":S" = Shift). Pressing the other key of the pair
-# inside that layer emits the chord, so the order of pressing does not matter.
+# Both Super keys share one layer, and each Shift key gets its own layer.
+# Every layer still acts as a normal modifier (":M" = Super, ":S" = Shift).
+#
+# overload(<layer>, <chord>) makes the second key of the pair work as usual
+# while it is held, and emits the chord only when it is tapped (pressed and
+# released with no other key in between). So:
+#   Super + Shift (tap)       -> switches the layout
+#   Super + Shift + <key>     -> works as a normal GNOME shortcut, e.g. Super+Shift+Left
+#
+# The chord is defined in both directions, so it does not matter whether
+# Super or Shift is pressed first. "shift" and "meta" are keyd's built-in
+# modifier layers.
 EXPECTED_KEYD_CONF='[ids]
 *
 
 [main]
-leftmeta = layer(lmeta)
-rightmeta = layer(rmeta)
+leftmeta = layer(anysuper)
+rightmeta = layer(anysuper)
 leftshift = layer(lshift)
 rightshift = layer(rshift)
 
-# Left Super + Shift -> Ctrl + Alt + Shift + F11 (US)
-[lmeta:M]
-leftshift = C-A-S-f11
+# Super held, then Shift tapped
+[anysuper:M]
+leftshift = overload(shift, C-A-S-f11)
+rightshift = overload(shift, C-A-S-f12)
 
+# Left Shift held, then Super tapped -> Ctrl + Alt + Shift + F11 (US)
 [lshift:S]
-leftmeta = C-A-S-f11
+leftmeta = overload(meta, C-A-S-f11)
+rightmeta = overload(meta, C-A-S-f11)
 
-# Right Super + Shift -> Ctrl + Alt + Shift + F12 (RU)
-[rmeta:M]
-rightshift = C-A-S-f12
-
+# Right Shift held, then Super tapped -> Ctrl + Alt + Shift + F12 (RU)
 [rshift:S]
-rightmeta = C-A-S-f12'
+leftmeta = overload(meta, C-A-S-f12)
+rightmeta = overload(meta, C-A-S-f12)'
 
 # --- Output helpers ---
 info()  { printf '\033[1;34m[INFO]\033[0m %s\n' "$1"; }
@@ -85,7 +99,7 @@ if [[ "${EUID}" -eq 0 ]]; then
     exit 1
 fi
 
-echo "=== Configuring layout switching (Super+Shift -> keyd -> LayoutSwitcher) ==="
+echo "=== Configuring layout switching (Super+Left/Right Shift -> keyd -> LayoutSwitcher) ==="
 echo
 
 # --- 1. Check that the extension is reachable over D-Bus ---
@@ -267,5 +281,5 @@ configure_slot "${SLOT_RU}" "${NAME_RU}" "${CMD_RU}" "${BINDING_RU}" || exit 1
 
 echo
 ok "Done! All checks and configurations completed successfully."
-echo "   • Left   Super + Shift -> US (${BINDING_US})"
-echo "   • Right  Super + Shift -> RU (${BINDING_RU})"
+echo "   • Super + Left  Shift -> US (${BINDING_US})"
+echo "   • Super + Right Shift -> RU (${BINDING_RU})"

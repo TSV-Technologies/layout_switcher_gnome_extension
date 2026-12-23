@@ -218,17 +218,19 @@ fi
 
 | Клавиши                       | Раскладка |
 |-------------------------------|-----------|
-| Левый <kbd>Super</kbd> + <kbd>Shift</kbd>  | `us`      |
-| Правый <kbd>Super</kbd> + <kbd>Shift</kbd> | `ru`      |
+| Любой <kbd>Super</kbd> + левый <kbd>Shift</kbd>  | `us`      |
+| Любой <kbd>Super</kbd> + правый <kbd>Shift</kbd> | `ru`      |
 
-GNOME не умеет назначать сочетание отдельно на левую или правую клавишу-модификатор, поэтому
-скрипт переназначает их с помощью [keyd](https://github.com/rvaiya/keyd):
+Подходит любая клавиша <kbd>Super</kbd>, поэтому сочетания работают и на ноутбуках, где <kbd>Super</kbd> только одна.
+
+GNOME не различает в сочетаниях левый и правый <kbd>Shift</kbd>, поэтому скрипт
+переназначает комбинации с помощью [keyd](https://github.com/rvaiya/keyd):
 
 1. Проверяет, что расширение отвечает по D-Bus.
 2. Устанавливает `keyd` через `apt`, если его нет.
-3. Записывает `/etc/keyd/default.conf`, который превращает левый <kbd>Super</kbd>+<kbd>Shift</kbd> в
-   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd>, а правый <kbd>Super</kbd>+<kbd>Shift</kbd>
-   в <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. Перед этим создаётся резервная копия существующего конфига.
+3. Записывает `/etc/keyd/default.conf`, который превращает <kbd>Super</kbd>+левый <kbd>Shift</kbd> в
+   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd>, а <kbd>Super</kbd>+правый <kbd>Shift</kbd>
+   в <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd> при отпускании клавиш. Перед этим создаётся резервная копия существующего конфига.
 4. Включает и перезапускает службу `keyd`.
 5. Добавляет два пользовательских сочетания клавиш GNOME, которые вызывают `SetLayout` с `us` и `ru`.
    Остальные ваши пользовательские сочетания сохраняются.
@@ -257,6 +259,8 @@ bash setup_layout_hotkeys.sh
 > - Скрипт **заменяет** `/etc/keyd/default.conf`. Если вы уже используете keyd, проверьте резервную копию
 >   (`/etc/keyd/default.conf.bak.*`) и перенесите свои правила обратно.
 > - Чтобы использовать другие раскладки, измените `CMD_US` и `CMD_RU` в начале скрипта.
+> - Раскладка переключается при **отпускании** клавиш и только если между ними не нажималось ничего другого.
+>   Сочетания GNOME вроде <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> (перенос окна на другой монитор) продолжают работать.
 
 ### Python
 
@@ -311,7 +315,7 @@ layout-switcher@tsv-tech/
 
 ```
 install.sh                    # Installs the latest release from GitHub
-setup_layout_hotkeys.sh       # Sets up Left/Right Super+Shift hotkeys via keyd
+setup_layout_hotkeys.sh       # Sets up Super+Left/Right Shift hotkeys via keyd
 ```
 
 ## Примечание о безопасности
