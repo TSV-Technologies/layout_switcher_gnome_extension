@@ -1,7 +1,7 @@
 {
   "uuid": "layout-switcher@tsv-tech",
   "name": "Layout Switcher",
-  "description": "Switch keyboard layouts (input sources) from the command line, scripts and custom shortcuts via D-Bus.\n\nSelect an exact keyboard language instead of cycling through them: bind a separate hotkey to each layout, or switch to English automatically from your own scripts. Works with XKB layouts and IBus input methods.\n\nD-Bus API: SetLayout, GetCurrentLayout, ListLayouts. Usage examples for gdbus, busctl and Python are in the README.",
+  "description": "Switch to a specific keyboard layout with your own hotkeys or from scripts.\n\nGNOME can only cycle through keyboard layouts one by one. Layout Switcher lets you jump straight to the one you need.\n\n* Give each language its own hotkey, e.g. Super+Left Shift for English and Super+Right Shift for Russian\n* Use any key combination. With the setup script, even the left and right Shift, Ctrl, Alt or Super work as separate keys\n* Switch layouts from the terminal, scripts and other apps\n* Works with XKB layouts and IBus input methods\n\nOptional hotkey setup: the separate setup_layout_hotkeys.sh script on the GitHub page sets up your hotkeys with one command. It is not part of the extension. Choose your own combinations, and the script checks them for conflicts before changing anything.\n\nFor developers: D-Bus API with SetLayout, GetCurrentLayout and ListLayouts. Examples for gdbus, busctl and Python are in the README.",
   "shell-version": [
     "50",
     "51"
